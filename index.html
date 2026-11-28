@@ -35,7 +35,14 @@
     flex-direction: column;
     gap: 16px;
   }
-  #editor h1 { margin: 0; font-size: 28px; font-weight: 900; letter-spacing: .02em; }
+  /* いちばん長い行（8文字）が編集画面の幅いっぱいになる大きさ */
+  #editor h1 {
+    margin: 0;
+    font-size: min(calc((100vw - 32px) / 8.2), 88px);
+    font-weight: 900;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
   #editor p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.7; }
   #source {
     flex: 1;
@@ -156,7 +163,7 @@
 <body>
 
 <main id="editor" hidden>
-  <h1>高橋メソッド スライドメーカー</h1>
+  <h1>高橋メソッド<br>スライドメーカー</h1>
   <p>空行で区切ったテキストが、1枚ずつ巨大な文字のスライドになります。内容はURLに埋め込まれるので、URLを共有するだけで同じスライドを開けます（サーバーには何も送信されません）。画像のURLだけを書いた行は、その画像になります。<code>- </code> や <code>1. </code> で始まる行はリストになり、字下げでネストできます。<code>```</code> で囲むとコードブロックになります。</p>
   <textarea id="source" spellcheck="false" aria-label="スライドのテキスト"
     placeholder="1枚目&#10;&#10;2枚目&#10;改行もできる&#10;&#10;3枚目"></textarea>
