@@ -160,13 +160,12 @@
   <div class="row">
     <button class="btn primary" id="start">スライドを開始</button>
     <button class="btn" id="copy">URLをコピー</button>
-    <button class="btn" id="open">ファイルを開く</button>
-    <input type="file" id="file" accept=".txt,.md,text/plain" hidden>
+    <button class="btn" id="clear">全部消す</button>
   </div>
   <div id="stats" aria-live="polite"></div>
   <p>
     操作: <kbd>→</kbd> <kbd>Space</kbd> クリックで次へ / <kbd>←</kbd> 画面左側クリックで前へ /
-    <kbd>F</kbd> 全画面 / <kbd>Esc</kbd> 編集に戻る。テキストファイルはドラッグ＆ドロップでも読み込めます。
+    <kbd>F</kbd> 全画面 / <kbd>Esc</kbd> 編集に戻る。テキストファイルをドラッグ＆ドロップして読み込むこともできます。
   </p>
 </main>
 
@@ -329,6 +328,7 @@ async function refreshEditor() {
   if (seq !== encodeSeq) return;
   encoded = enc;
   $('start').disabled = $('copy').disabled = !count;
+  $('clear').disabled = !text;
   history.replaceState(null, '', enc ? '#edit&' + enc : location.pathname);
   const len = enc ? slideUrl(enc).length : 0;
   stats.classList.toggle('warn', len > URL_WARN_LENGTH);
@@ -361,8 +361,12 @@ $('copy').addEventListener('click', async () => {
   }
   setTimeout(() => { btn.textContent = 'URLをコピー'; }, 1500);
 });
-$('open').addEventListener('click', () => $('file').click());
-$('file').addEventListener('change', (e) => { loadFile(e.target.files[0]); e.target.value = ''; });
+$('clear').addEventListener('click', () => {
+  if (source.value && !confirm('入力したテキストをすべて消します。よろしいですか？')) return;
+  source.value = '';
+  refreshEditor();
+  source.focus();
+});
 
 addEventListener('dragover', (e) => {
   if (editor.hidden) return;
