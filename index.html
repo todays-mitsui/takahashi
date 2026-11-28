@@ -99,6 +99,12 @@
     -webkit-user-drag: none;
   }
   #slide img:only-child { height: 1em; margin: 0 auto; }
+  /* リストは左揃えにして、かたまりごと中央に置く */
+  #slide .list { width: fit-content; margin: 0 auto; text-align: left; }
+  #slide .item { display: flex; padding-left: calc(var(--depth) * 1.1em); }
+  #slide .marker { flex: none; min-width: 1.1em; padding-right: .25em; text-align: center; }
+  #slide .marker:not(.num) { transform: scale(.55); }
+  #slide .marker.num { text-align: right; font-variant-numeric: tabular-nums; }
   #tools {
     position: fixed;
     top: 8px;
@@ -139,7 +145,7 @@
 
 <main id="editor" hidden>
   <h1>高橋メソッド スライドメーカー</h1>
-  <p>空行で区切ったテキストが、1枚ずつ巨大な文字のスライドになります。内容はURLに埋め込まれるので、URLを共有するだけで同じスライドを開けます（サーバーには何も送信されません）。画像のURLだけを書いた行は、その画像になります。</p>
+  <p>空行で区切ったテキストが、1枚ずつ巨大な文字のスライドになります。内容はURLに埋め込まれるので、URLを共有するだけで同じスライドを開けます（サーバーには何も送信されません）。画像のURLだけを書いた行は、その画像になります。<code>- </code> や <code>1. </code> で始まる行はリストになり、字下げでネストできます。</p>
   <textarea id="source" spellcheck="false" aria-label="スライドのテキスト"
     placeholder="1枚目&#10;&#10;2枚目&#10;改行もできる&#10;&#10;3枚目"></textarea>
   <div class="row">
@@ -359,6 +365,48 @@ function textLine(line) {
   return div;
 }
 
+// Markdown のリスト項目: 「- 」「* 」「+ 」「1. 」「1) 」。字下げでネストする
+const LIST_ITEM = /^([ \t]*)([-*+]|\d+[.)])[ \t]+(\S.*)$/;
+const BULLETS = ['●', '○', '■', '□'];
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+function renderSlide(text) {
+  const nodes = [];
+  let list = null;
+  let indents = [];   // いま開いている各階層の字下げ幅
+  for (const line of text.split('\n')) {
+    const m = line.match(LIST_ITEM);
+    if (!m) {
+      list = null;
+      nodes.push(renderLine(line));
+      continue;
+    }
+    if (!list) {
+      list = el('div', 'list');
+      indents = [];
+      nodes.push(list);
+    }
+    // 字下げが深くなれば1段下げ、浅くなればその幅の階層まで戻る
+    const indent = m[1].replace(/\t/g, '    ').length;
+    while (indents.length && indent < indents.at(-1)) indents.pop();
+    if (!indents.length || indent > indents.at(-1)) indents.push(indent);
+    const depth = indents.length - 1;
+
+    const bullet = /\d/.test(m[2]) ? null : BULLETS[depth % BULLETS.length];
+    const item = el('div', 'item');
+    item.style.setProperty('--depth', depth);
+    item.append(el('span', bullet ? 'marker' : 'marker num', bullet ?? m[2]), el('span', '', m[3]));
+    list.append(item);
+  }
+  return nodes;
+}
+
 function renderLine(line) {
   const url = imageUrl(line);
   if (!url) return textLine(line);
@@ -374,7 +422,7 @@ function renderLine(line) {
 
 function show(i) {
   index = Math.max(0, Math.min(slides.length - 1, i));
-  slideEl.replaceChildren(...slides[index].split('\n').map(renderLine));
+  slideEl.replaceChildren(...renderSlide(slides[index]));
   pageEl.textContent = `${index + 1} / ${slides.length}`;
   barEl.style.width = ((index + 1) / slides.length) * 100 + '%';
   history.replaceState(null, '', '#' + dataHash + (index ? '&p=' + (index + 1) : ''));
