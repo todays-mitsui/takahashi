@@ -170,6 +170,7 @@
   <div class="row">
     <button class="btn primary" id="start">スライドを開始</button>
     <button class="btn" id="copy">URLをコピー</button>
+    <button class="btn" id="import">URLから読み込む</button>
     <button class="btn" id="clear">全部消す</button>
   </div>
   <div id="stats" aria-live="polite"></div>
@@ -371,6 +372,23 @@ $('copy').addEventListener('click', async () => {
     prompt('このURLをコピーしてください', slideUrl(encoded));
   }
   setTimeout(() => { btn.textContent = 'URLをコピー'; }, 1500);
+});
+$('import').addEventListener('click', async () => {
+  const input = prompt('再編集したいスライドのURLを貼り付けてください');
+  if (!input || !input.trim()) return;
+  // URL全体でも、# より後ろだけでも受け付ける
+  const params = new URLSearchParams(input.trim().replace(/^[^#]*#/, ''));
+  const text = await decodeParams(params);
+  if (!text || !parseSlides(text).length) {
+    alert('スライドのURLとして読み取れませんでした。URLが途中で切れていないか確認してください。');
+    return;
+  }
+  const current = source.value;
+  if (current.trim() && current !== SAMPLE && current !== text &&
+      !confirm('いま入力しているテキストは、読み込んだ内容で置き換えられます。よろしいですか？')) return;
+  source.value = text;
+  refreshEditor();
+  source.focus();
 });
 $('clear').addEventListener('click', () => {
   if (source.value && !confirm('入力したテキストをすべて消します。よろしいですか？')) return;
