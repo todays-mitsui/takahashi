@@ -88,4 +88,5 @@ https://example.com/cat.png
 
 `index.html` 1 枚だけで、ビルドは不要。ブラウザで直接開けば動く。
 
-GitHub Pages では Settings → Pages → Source を「Deploy from a branch」、ブランチを `main` / `(root)` にする。
+`main` にプッシュすると `.github/workflows/pages.yml` が GitHub Pages にデプロイする。
+リポジトリ側では Settings → Pages → Source を「GitHub Actions」にしておく。
