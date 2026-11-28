@@ -99,6 +99,15 @@
     -webkit-user-drag: none;
   }
   #slide img:only-child { height: 1em; margin: 0 auto; }
+  #slide pre.code {
+    width: fit-content;
+    margin: .15em auto;
+    padding: .4em .6em;
+    border-radius: .2em;
+    background: color-mix(in srgb, var(--fg) 9%, transparent);
+    text-align: left;
+    font: 700 .8em/1.3 ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+  }
   /* リストは左揃えにして、かたまりごと中央に置く */
   #slide .list { width: fit-content; margin: 0 auto; text-align: left; }
   #slide .item { display: flex; padding-left: calc(var(--depth) * 1.1em); }
@@ -145,7 +154,7 @@
 
 <main id="editor" hidden>
   <h1>高橋メソッド スライドメーカー</h1>
-  <p>空行で区切ったテキストが、1枚ずつ巨大な文字のスライドになります。内容はURLに埋め込まれるので、URLを共有するだけで同じスライドを開けます（サーバーには何も送信されません）。画像のURLだけを書いた行は、その画像になります。<code>- </code> や <code>1. </code> で始まる行はリストになり、字下げでネストできます。</p>
+  <p>空行で区切ったテキストが、1枚ずつ巨大な文字のスライドになります。内容はURLに埋め込まれるので、URLを共有するだけで同じスライドを開けます（サーバーには何も送信されません）。画像のURLだけを書いた行は、その画像になります。<code>- </code> や <code>1. </code> で始まる行はリストになり、字下げでネストできます。<code>```</code> で囲むとコードブロックになります。</p>
   <textarea id="source" spellcheck="false" aria-label="スライドのテキスト"
     placeholder="1枚目&#10;&#10;2枚目&#10;改行もできる&#10;&#10;3枚目"></textarea>
   <div class="row">
@@ -207,11 +216,40 @@ const player = $('player'), slideEl = $('slide'), pageEl = $('page'), barEl = $(
 /* ---------- テキスト <-> スライド ---------- */
 
 function parseSlides(text) {
-  return text
-    .replace(/\r\n?/g, '\n')
-    .split(/\n[ \t　]*(?:\n[ \t　]*)+/)
-    .map((s) => s.replace(/^\n+|\s+$/g, ''))
-    .filter((s) => s.trim() !== '');
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  const slides = [];
+  let current = [];
+  const flush = () => {
+    if (current.length) slides.push(current.join('\n'));
+    current = [];
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const end = fenceEnd(lines, i);
+    if (end >= 0) {
+      // コードブロックの中の空行ではスライドを区切らない
+      current.push(...lines.slice(i, end + 1));
+      i = end;
+    } else if (/^[ \t\u3000]*$/.test(lines[i])) {
+      flush();
+    } else {
+      current.push(lines[i].replace(/\s+$/, ''));
+    }
+  }
+  flush();
+  return slides;
+}
+
+// lines[i] が Markdown のコードブロックの開始行（```）なら、閉じる行の位置を返す。
+// 開始行でないとき、閉じる行がないときは -1（ただの文字として扱う）
+function fenceEnd(lines, i) {
+  const open = lines[i].match(/^\s*(`{3,})[^`]*$/);
+  if (!open) return -1;
+  // 閉じる行は、開始行と同じ数以上の ` が必要（```` の中に ``` を書ける）
+  for (let j = i + 1; j < lines.length; j++) {
+    const close = lines[j].match(/^\s*(`{3,})\s*$/);
+    if (close && close[1].length >= open[1].length) return j;
+  }
+  return -1;
 }
 
 // 画像URLだけの行なら、そのURLを返す。
@@ -380,7 +418,16 @@ function renderSlide(text) {
   const nodes = [];
   let list = null;
   let indents = [];   // いま開いている各階層の字下げ幅
-  for (const line of text.split('\n')) {
+  const lines = text.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const end = fenceEnd(lines, i);
+    if (end >= 0) {
+      list = null;
+      nodes.push(el('pre', 'code', lines.slice(i + 1, end).join('\n')));
+      i = end;
+      continue;
+    }
     const m = line.match(LIST_ITEM);
     if (!m) {
       list = null;
@@ -480,7 +527,7 @@ async function route() {
     editor.hidden = true;
     player.hidden = false;
     const lines = slides.flatMap((s) => s.split('\n'));
-    document.title = lines.find((l) => !imageUrl(l))?.trim() || '高橋メソッド スライドメーカー';
+    document.title = lines.find((l) => !imageUrl(l) && !/^\s*```/.test(l))?.trim() || '高橋メソッド スライドメーカー';
     // 先読みしておき、ページ送りで待たされないようにする
     for (const l of lines) {
       const url = imageUrl(l);
