@@ -90,6 +90,15 @@
     line-height: 1.15;
     font-feature-settings: "palt";
   }
+  /* 画像の大きさは em で決める。文字と一緒に拡大縮小されるので fit() がそのまま使える */
+  #slide img {
+    display: block;
+    height: 3em;
+    width: auto;
+    margin: .1em auto;
+    -webkit-user-drag: none;
+  }
+  #slide img:only-child { height: 1em; margin: 0 auto; }
   #tools {
     position: fixed;
     top: 8px;
@@ -130,7 +139,7 @@
 
 <main id="editor" hidden>
   <h1>高橋メソッド スライドメーカー</h1>
-  <p>空行で区切ったテキストが、1枚ずつ巨大な文字のスライドになります。内容はURLに埋め込まれるので、URLを共有するだけで同じスライドを開けます（サーバーには何も送信されません）。</p>
+  <p>空行で区切ったテキストが、1枚ずつ巨大な文字のスライドになります。内容はURLに埋め込まれるので、URLを共有するだけで同じスライドを開けます（サーバーには何も送信されません）。画像のURLだけを書いた行は、その画像になります。</p>
   <textarea id="source" spellcheck="false" aria-label="スライドのテキスト"
     placeholder="1枚目&#10;&#10;2枚目&#10;改行もできる&#10;&#10;3枚目"></textarea>
   <div class="row">
@@ -197,6 +206,23 @@ function parseSlides(text) {
     .split(/\n[ \t　]*(?:\n[ \t　]*)+/)
     .map((s) => s.replace(/^\n+|\s+$/g, ''))
     .filter((s) => s.trim() !== '');
+}
+
+// 画像URLだけの行なら、そのURLを返す。
+//   https://example.com/a.png   拡張子で判定
+//   ![](https://example.com/a)  拡張子のないURLは Markdown の画像記法で
+const IMAGE_EXT = /\.(?:png|jpe?g|gif|webp|avif|svg|bmp)$/i;
+
+function imageUrl(line) {
+  const s = line.trim();
+  const md = s.match(/^!\[[^\]]*\]\((https?:\/\/[^\s)]+)\)$/);
+  if (md) return md[1];
+  if (!/^https?:\/\/\S+$/.test(s)) return null;
+  try {
+    return IMAGE_EXT.test(new URL(s).pathname) ? s : null;
+  } catch {
+    return null;
+  }
 }
 
 /* ---------- テキスト <-> URL ---------- */
@@ -327,9 +353,28 @@ function fit() {
   slideEl.style.fontSize = Math.floor(BASE * scale * 100) / 100 + 'px';
 }
 
+function textLine(line) {
+  const div = document.createElement('div');
+  div.textContent = line;
+  return div;
+}
+
+function renderLine(line) {
+  const url = imageUrl(line);
+  if (!url) return textLine(line);
+  const img = new Image();
+  img.alt = '';
+  img.draggable = false;
+  img.addEventListener('load', fit);
+  // 読み込めなかった画像は、URLをそのまま文字として出す
+  img.addEventListener('error', () => { img.replaceWith(textLine(line)); fit(); });
+  img.src = url;
+  return img;
+}
+
 function show(i) {
   index = Math.max(0, Math.min(slides.length - 1, i));
-  slideEl.textContent = slides[index];
+  slideEl.replaceChildren(...slides[index].split('\n').map(renderLine));
   pageEl.textContent = `${index + 1} / ${slides.length}`;
   barEl.style.width = ((index + 1) / slides.length) * 100 + '%';
   history.replaceState(null, '', '#' + dataHash + (index ? '&p=' + (index + 1) : ''));
@@ -386,7 +431,13 @@ async function route() {
     dataHash = params.has('z') ? 'z=' + params.get('z') : 't=' + params.get('t');
     editor.hidden = true;
     player.hidden = false;
-    document.title = slides[0].replace(/\s+/g, ' ');
+    const lines = slides.flatMap((s) => s.split('\n'));
+    document.title = lines.find((l) => !imageUrl(l))?.trim() || '高橋メソッド スライドメーカー';
+    // 先読みしておき、ページ送りで待たされないようにする
+    for (const l of lines) {
+      const url = imageUrl(l);
+      if (url) new Image().src = url;
+    }
     show((parseInt(params.get('p'), 10) || 1) - 1);
     return;
   }
