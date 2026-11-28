@@ -90,6 +90,21 @@
     line-height: 1.15;
     font-feature-settings: "palt";
   }
+  /* 画像の大きさは em で決める。文字と一緒に拡大縮小されるので fit() がそのまま使える */
+  #slide img {
+    display: block;
+    height: 3em;
+    width: auto;
+    margin: .1em auto;
+    -webkit-user-drag: none;
+  }
+  #slide img:only-child { height: 1em; margin: 0 auto; }
+  /* リストは左揃えにして、かたまりごと中央に置く */
+  #slide .list { width: fit-content; margin: 0 auto; text-align: left; }
+  #slide .item { display: flex; padding-left: calc(var(--depth) * 1.1em); }
+  #slide .marker { flex: none; min-width: 1.1em; padding-right: .25em; text-align: center; }
+  #slide .marker:not(.num) { transform: scale(.55); }
+  #slide .marker.num { text-align: right; font-variant-numeric: tabular-nums; }
   #tools {
     position: fixed;
     top: 8px;
@@ -130,7 +145,7 @@
 
 <main id="editor" hidden>
   <h1>高橋メソッド スライドメーカー</h1>
-  <p>空行で区切ったテキストが、1枚ずつ巨大な文字のスライドになります。内容はURLに埋め込まれるので、URLを共有するだけで同じスライドを開けます（サーバーには何も送信されません）。</p>
+  <p>空行で区切ったテキストが、1枚ずつ巨大な文字のスライドになります。内容はURLに埋め込まれるので、URLを共有するだけで同じスライドを開けます（サーバーには何も送信されません）。画像のURLだけを書いた行は、その画像になります。<code>- </code> や <code>1. </code> で始まる行はリストになり、字下げでネストできます。</p>
   <textarea id="source" spellcheck="false" aria-label="スライドのテキスト"
     placeholder="1枚目&#10;&#10;2枚目&#10;改行もできる&#10;&#10;3枚目"></textarea>
   <div class="row">
@@ -197,6 +212,23 @@ function parseSlides(text) {
     .split(/\n[ \t　]*(?:\n[ \t　]*)+/)
     .map((s) => s.replace(/^\n+|\s+$/g, ''))
     .filter((s) => s.trim() !== '');
+}
+
+// 画像URLだけの行なら、そのURLを返す。
+//   https://example.com/a.png   拡張子で判定
+//   ![](https://example.com/a)  拡張子のないURLは Markdown の画像記法で
+const IMAGE_EXT = /\.(?:png|jpe?g|gif|webp|avif|svg|bmp)$/i;
+
+function imageUrl(line) {
+  const s = line.trim();
+  const md = s.match(/^!\[[^\]]*\]\((https?:\/\/[^\s)]+)\)$/);
+  if (md) return md[1];
+  if (!/^https?:\/\/\S+$/.test(s)) return null;
+  try {
+    return IMAGE_EXT.test(new URL(s).pathname) ? s : null;
+  } catch {
+    return null;
+  }
 }
 
 /* ---------- テキスト <-> URL ---------- */
@@ -327,9 +359,70 @@ function fit() {
   slideEl.style.fontSize = Math.floor(BASE * scale * 100) / 100 + 'px';
 }
 
+function textLine(line) {
+  const div = document.createElement('div');
+  div.textContent = line;
+  return div;
+}
+
+// Markdown のリスト項目: 「- 」「* 」「+ 」「1. 」「1) 」。字下げでネストする
+const LIST_ITEM = /^([ \t]*)([-*+]|\d+[.)])[ \t]+(\S.*)$/;
+const BULLETS = ['●', '○', '■', '□'];
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+function renderSlide(text) {
+  const nodes = [];
+  let list = null;
+  let indents = [];   // いま開いている各階層の字下げ幅
+  for (const line of text.split('\n')) {
+    const m = line.match(LIST_ITEM);
+    if (!m) {
+      list = null;
+      nodes.push(renderLine(line));
+      continue;
+    }
+    if (!list) {
+      list = el('div', 'list');
+      indents = [];
+      nodes.push(list);
+    }
+    // 字下げが深くなれば1段下げ、浅くなればその幅の階層まで戻る
+    const indent = m[1].replace(/\t/g, '    ').length;
+    while (indents.length && indent < indents.at(-1)) indents.pop();
+    if (!indents.length || indent > indents.at(-1)) indents.push(indent);
+    const depth = indents.length - 1;
+
+    const bullet = /\d/.test(m[2]) ? null : BULLETS[depth % BULLETS.length];
+    const item = el('div', 'item');
+    item.style.setProperty('--depth', depth);
+    item.append(el('span', bullet ? 'marker' : 'marker num', bullet ?? m[2]), el('span', '', m[3]));
+    list.append(item);
+  }
+  return nodes;
+}
+
+function renderLine(line) {
+  const url = imageUrl(line);
+  if (!url) return textLine(line);
+  const img = new Image();
+  img.alt = '';
+  img.draggable = false;
+  img.addEventListener('load', fit);
+  // 読み込めなかった画像は、URLをそのまま文字として出す
+  img.addEventListener('error', () => { img.replaceWith(textLine(line)); fit(); });
+  img.src = url;
+  return img;
+}
+
 function show(i) {
   index = Math.max(0, Math.min(slides.length - 1, i));
-  slideEl.textContent = slides[index];
+  slideEl.replaceChildren(...renderSlide(slides[index]));
   pageEl.textContent = `${index + 1} / ${slides.length}`;
   barEl.style.width = ((index + 1) / slides.length) * 100 + '%';
   history.replaceState(null, '', '#' + dataHash + (index ? '&p=' + (index + 1) : ''));
@@ -386,7 +479,13 @@ async function route() {
     dataHash = params.has('z') ? 'z=' + params.get('z') : 't=' + params.get('t');
     editor.hidden = true;
     player.hidden = false;
-    document.title = slides[0].replace(/\s+/g, ' ');
+    const lines = slides.flatMap((s) => s.split('\n'));
+    document.title = lines.find((l) => !imageUrl(l))?.trim() || '高橋メソッド スライドメーカー';
+    // 先読みしておき、ページ送りで待たされないようにする
+    for (const l of lines) {
+      const url = imageUrl(l);
+      if (url) new Image().src = url;
+    }
     show((parseInt(params.get('p'), 10) || 1) - 1);
     return;
   }
