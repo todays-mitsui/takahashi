@@ -21,6 +21,9 @@
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
+  /* 背景は html / body / #player のそれぞれに明示する。
+     全画面表示では #player だけが黒い下地の上に出るので、ここに背景がないと文字が読めなくなる */
+  html { background: var(--bg); }
   body { background: var(--bg); color: var(--fg); font-family: var(--font); }
   [hidden] { display: none !important; }
   button { font: inherit; color: inherit; cursor: pointer; }
@@ -84,6 +87,7 @@
 
   /* ---------- player ---------- */
   #player {
+    background: var(--bg);
     position: fixed;
     inset: 0;
     display: grid;
