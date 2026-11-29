@@ -170,6 +170,7 @@
   <div class="row">
     <button class="btn primary" id="start">スライドを開始</button>
     <button class="btn" id="copy">URLをコピー</button>
+    <button class="btn" id="embed">埋め込みコードをコピー</button>
     <button class="btn" id="import">URLから読み込む</button>
     <button class="btn" id="clear">全部消す</button>
   </div>
@@ -339,7 +340,7 @@ async function refreshEditor() {
   const enc = count ? await encodeText(text) : '';
   if (seq !== encodeSeq) return;
   encoded = enc;
-  $('start').disabled = $('copy').disabled = !count;
+  $('start').disabled = $('copy').disabled = $('embed').disabled = !count;
   $('clear').disabled = !text;
   history.replaceState(null, '', enc ? '#edit&' + enc : location.pathname);
   const len = enc ? slideUrl(enc).length : 0;
@@ -361,18 +362,31 @@ $('start').addEventListener('click', async () => {
   await refreshEditor();
   if (encoded) location.hash = encoded;
 });
-$('copy').addEventListener('click', async () => {
-  await refreshEditor();
-  if (!encoded) return;
-  const btn = $('copy');
-  try {
-    await navigator.clipboard.writeText(slideUrl(encoded));
-    btn.textContent = 'コピーしました';
-  } catch {
-    prompt('このURLをコピーしてください', slideUrl(encoded));
-  }
-  setTimeout(() => { btn.textContent = 'URLをコピー'; }, 1500);
-});
+// ブログなどに貼る <iframe>。幅は貼り先に合わせ、高さは 16:9 で決まる。
+// width/height 属性は、style を消してしまう貼り先のための保険
+function embedCode(url) {
+  return `<iframe src="${url}" title="高橋メソッドのスライド" width="640" height="360" ` +
+    'style="width:100%;height:auto;aspect-ratio:16/9;border:1px solid #ccc" allowfullscreen loading="lazy"></iframe>';
+}
+
+function copyButton(id, what, makeText) {
+  const btn = $(id);
+  const label = btn.textContent;
+  btn.addEventListener('click', async () => {
+    await refreshEditor();
+    if (!encoded) return;
+    const text = makeText(slideUrl(encoded));
+    try {
+      await navigator.clipboard.writeText(text);
+      btn.textContent = 'コピーしました';
+    } catch {
+      prompt(`この${what}をコピーしてください`, text);
+    }
+    setTimeout(() => { btn.textContent = label; }, 1500);
+  });
+}
+copyButton('copy', 'URL', (url) => url);
+copyButton('embed', '埋め込みコード', embedCode);
 $('import').addEventListener('click', async () => {
   const input = prompt('再編集したいスライドのURLを貼り付けてください');
   if (!input || !input.trim()) return;
@@ -509,10 +523,16 @@ function show(i) {
   fit();
 }
 
+// ほかのページに <iframe> で埋め込まれているか
+const EMBEDDED = window.self !== window.top;
+
 function toEditor() {
   if (document.fullscreenElement) document.exitFullscreen();
-  location.hash = 'edit&' + dataHash;
+  // 埋め込みの小さな枠の中で編集画面にはせず、スライドを別タブで開く
+  if (EMBEDDED) window.open(location.href, '_blank', 'noopener');
+  else location.hash = 'edit&' + dataHash;
 }
+if (EMBEDDED) $('toEdit').textContent = '別タブで開く';
 
 function toggleFullscreen() {
   if (document.fullscreenElement) document.exitFullscreen();
@@ -537,8 +557,8 @@ addEventListener('keydown', (e) => {
     case 'Home': show(0); break;
     case 'End': show(slides.length - 1); break;
     case 'f': case 'F': toggleFullscreen(); break;
-    case 'e': case 'E': toEditor(); break;
-    case 'Escape': if (!document.fullscreenElement) toEditor(); break;
+    case 'e': case 'E': if (!EMBEDDED) toEditor(); break;
+    case 'Escape': if (!EMBEDDED && !document.fullscreenElement) toEditor(); break;
     default: return;
   }
   e.preventDefault();
