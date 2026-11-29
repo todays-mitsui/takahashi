@@ -168,7 +168,7 @@
 
 <main id="editor" hidden>
   <h1>高橋メソッド<br>スライドメーカー</h1>
-  <p>空行で区切ったテキストが、1枚ずつ巨大な文字のスライドになります。内容はURLに埋め込まれるので、URLを共有するだけで同じスライドを開けます（サーバーには何も送信されません）。画像のURLだけを書いた行は、その画像になります。<code>- </code> や <code>1. </code> で始まる行はリストになり、字下げでネストできます。<code>```</code> で囲むとコードブロックになります。</p>
+  <p>空行で区切ったテキストが、1枚ずつ巨大な文字のスライドになります。内容はURLに埋め込まれるので、URLを共有するだけで同じスライドを開けます（サーバーには何も送信されません）。画像のURLだけを書いた行は、その画像になります。<code>- </code> や <code>1. </code> で始まる行はリストになり、字下げでネストできます。<code>```</code> で囲むとコードブロックになります。<code>.</code> か <code>_</code> だけの行は、スライドの中の空行になります。</p>
   <textarea id="source" spellcheck="false" aria-label="スライドのテキスト"
     placeholder="1枚目&#10;&#10;2枚目&#10;改行もできる&#10;&#10;3枚目"></textarea>
   <div class="row">
@@ -505,7 +505,12 @@ function renderSlide(text) {
   return nodes;
 }
 
+// 「.」か「_」だけの行は、空行として表示する
+// （本当の空行はスライドの区切りになるので、その代わりに書く）
+const BLANK_LINE = /^\s*[._]\s*$/;
+
 function renderLine(line) {
+  if (BLANK_LINE.test(line)) return textLine('\u00a0');
   const url = imageUrl(line);
   if (!url) return textLine(line);
   const img = new Image();
@@ -584,7 +589,7 @@ async function route() {
     editor.hidden = true;
     player.hidden = false;
     const lines = slides.flatMap((s) => s.split('\n'));
-    document.title = lines.find((l) => !imageUrl(l) && !/^\s*```/.test(l))?.trim() || '高橋メソッド スライドメーカー';
+    document.title = lines.find((l) => !imageUrl(l) && !BLANK_LINE.test(l) && !/^\s*```/.test(l))?.trim() || '高橋メソッド スライドメーカー';
     // 先読みしておき、ページ送りで待たされないようにする
     for (const l of lines) {
       const url = imageUrl(l);
